@@ -25,7 +25,7 @@ const SOUNDS = {
 
 // ===== 問題セット（音源1ファイル＝90秒／ステージ1→2→3の順）=====
 const SETS = [
-  { audio: 'audio/test1.wav', stages: [['dog', 10], ['bell', 7], ['water', 4]] },
+  { audio: 'audio/test1.wav', stages: [['dog', 5], ['bell', 7], ['water', 4]] },
   { audio: 'audio/test2.wav', stages: [['cat', 6], ['knock', 4], ['sparrow', 7]] },
   { audio: 'audio/test3.wav', stages: [['cow', 4], ['clap', 6], ['cricket', 5]] },
   { audio: 'audio/test4.wav', stages: [['horse', 7], ['keys', 5], ['goat', 4]] },
