@@ -11,6 +11,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: background 0.5s;
 }
 
 #app {
@@ -67,6 +68,16 @@ body {
   padding: 8px 16px;
   font-size: 15px;
   font-weight: bold;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.4;
+}
+
+.sound-badge small {
+  font-size: 11px;
+  font-weight: normal;
+  color: #4a7fa5;
 }
 
 .btn-start {
@@ -116,12 +127,19 @@ body {
   font-size: 30px;
   font-weight: bold;
   color: #2c5f8a;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
+}
+
+.instruction-mim {
+  font-size: 16px;
+  color: #4a7fa5;
+  margin-bottom: 12px;
 }
 
 .instruction-sub {
-  font-size: 15px;
-  color: #4a7fa5;
+  font-size: 17px;
+  font-weight: bold;
+  color: #2c5f8a;
 }
 
 .timer-wrap {
@@ -347,4 +365,99 @@ body {
   font-size: 16px;
   font-weight: bold;
   cursor: pointer;
+}
+
+/* ========== REWARD（ごほうび）========== */
+.screen-reward {
+  text-align: center;
+}
+
+.reward-score {
+  font-size: 18px;
+  font-weight: bold;
+  color: #4a7fa5;
+  margin-bottom: 16px;
+}
+
+.reward-get {
+  font-size: 24px;
+  font-weight: bold;
+  color: #e8a33d;
+  margin-bottom: 16px;
+}
+
+.gem-wrap {
+  position: relative;
+  width: 200px;
+  height: 200px;
+  margin: 0 auto 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff7e0 0%, #fff7e0 40%, transparent 72%);
+}
+
+.gem-img {
+  width: 150px;
+  height: 150px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 14px rgba(44, 95, 138, 0.25));
+  animation: gem-pop 0.5s ease-out;
+}
+
+@keyframes gem-pop {
+  0% { transform: scale(0.3); opacity: 0; }
+  70% { transform: scale(1.1); }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.sparkles span {
+  position: absolute;
+  font-size: 22px;
+  animation: twinkle 1.6s infinite ease-in-out;
+}
+
+.sparkles span:nth-child(1) { top: 2%;  left: 46%; animation-delay: 0s; }
+.sparkles span:nth-child(2) { top: 22%; left: 84%; animation-delay: 0.25s; }
+.sparkles span:nth-child(3) { top: 70%; left: 86%; animation-delay: 0.5s; }
+.sparkles span:nth-child(4) { top: 90%; left: 46%; animation-delay: 0.75s; }
+.sparkles span:nth-child(5) { top: 70%; left: 4%;  animation-delay: 1s; }
+.sparkles span:nth-child(6) { top: 22%; left: 2%;  animation-delay: 1.25s; }
+
+@keyframes twinkle {
+  0%, 100% { transform: scale(0.6); opacity: 0.3; }
+  50% { transform: scale(1.2); opacity: 1; }
+}
+
+.gem-name {
+  font-size: 28px;
+  font-weight: bold;
+  color: #2c5f8a;
+  margin-bottom: 28px;
+}
+
+.gem-name rt {
+  font-size: 13px;
+  color: #6b8caa;
+}
+
+.reward-message {
+  background: white;
+  border-radius: 20px;
+  padding: 24px;
+  font-size: 18px;
+  font-weight: bold;
+  color: #2c5f8a;
+  line-height: 1.7;
+  box-shadow: 0 4px 16px rgba(44, 95, 138, 0.1);
+  margin-bottom: 28px;
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 0.6s, transform 0.6s;
+}
+
+.reward-message.show {
+  opacity: 1;
+  transform: translateY(0);
 }
