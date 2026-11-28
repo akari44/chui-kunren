@@ -3,6 +3,10 @@
 const DEV_MODE = false;
 const STEP_DURATION = DEV_MODE ? 5 : 30; // 秒（1ステージ）
 
+// 【確認用スイッチ】true にすると、トレーニング（音を聞く時間）を飛ばして
+// いきなりクイズから始まる。確認が終わったら false に戻すこと。
+const SKIP_TRAINING = false;
+
 // ===== 聞き分け音（表示名＋擬音）=====
 // 表示名は小学3年生までに習う漢字のみ
 const SOUNDS = {
@@ -45,7 +49,7 @@ const REWARDS = [
   { img: 'images/06_diamond.webp', name: 'ダイヤモンド' },
   { img: 'images/07_emerald.webp', name: 'エメラルド' },
   { img: 'images/08_lapis_lazuli.webp', name: 'ラピスラズリ' },
-  { img: 'images/09_redstone.webp', name: 'レッドストーン' },
+  { img: 'images/09_platinum.webp', name: 'プラチナ' },
   { img: 'images/10_amethyst.webp', name: 'アメジスト' },
   { img: 'images/11_quartz.webp', name: '水晶', reading: 'すいしょう' },
   { img: 'images/12_rose_quartz.webp', name: 'ローズクォーツ' },
@@ -81,10 +85,46 @@ let state = {
   quizIndex: 0,
   score: 0,
   reward: null,
+  craftChoice: 0,
 };
 
 function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
+}
+
+// ===== 図鑑・クラフト用ヘルパー =====
+// 宝石のスラッグ（例: images/06_diamond.webp → '06_diamond'）
+function gemSlug(r) {
+  return r.img.replace('images/', '').replace('.webp', '');
+}
+// content.js から図鑑データを取り出す（無ければ null）
+function gemContent(r) {
+  return (typeof GEM_CONTENT !== 'undefined') ? GEM_CONTENT[gemSlug(r)] : null;
+}
+// ★☆の文字列（n個ぶん塗る）
+function stars(n) {
+  n = Math.max(0, Math.min(5, n || 0));
+  return '★'.repeat(n) + '☆'.repeat(5 - n);
+}
+// クラフト画像のパス（images/craft/06_diamond_1.webp）
+function craftImg(r, i) {
+  return `images/craft/${gemSlug(r)}_${i + 1}.webp`;
+}
+
+// 小3で習わない漢字（4年生以上）にふりがなをふる。
+// ・本文の「漢字（かな）」は自動でルビに変換（カッコは消える）
+// ・それ以外は content.js の FURIGANA 辞書を使う
+let _furiRe = null;
+function applyFurigana(text) {
+  if (!text || typeof FURIGANA === 'undefined') return text;
+  if (!_furiRe) {
+    const keys = Object.keys(FURIGANA).sort((a, b) => b.length - a.length);
+    const alt = keys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    _furiRe = new RegExp('([一-龯々]+)（([ぁ-ゖー]+)）|(' + alt + ')', 'g');
+  }
+  _furiRe.lastIndex = 0;
+  return text.replace(_furiRe, (m, k, kana, word) =>
+    k ? `<ruby>${k}<rt>${kana}</rt></ruby>` : `<ruby>${word}<rt>${FURIGANA[word]}</rt></ruby>`);
 }
 
 function setBodyStage(stage) {
@@ -98,6 +138,9 @@ function render() {
   if (state.screen === 'training') renderTraining();
   if (state.screen === 'quiz') renderQuiz();
   if (state.screen === 'reward') renderReward();
+  if (state.screen === 'dex') renderDex();
+  if (state.screen === 'craft') renderCraft();
+  if (state.screen === 'craftResult') renderCraftResult();
 }
 
 // ========== HOME ==========
@@ -128,6 +171,11 @@ function renderHome() {
 
 // ========== TRAINING ==========
 function startTraining() {
+  // 確認用：トレーニングを飛ばしてクイズへ
+  if (SKIP_TRAINING) {
+    startQuiz();
+    return;
+  }
   state.screen = 'training';
   state.stepIndex = 0;
   state.timeLeft = STEP_DURATION;
@@ -221,10 +269,16 @@ function startQuiz() {
   stopAudio();
   setBodyStage(null);
   state.quiz = state.set.stages.map(([key, count]) => ({
+    type: 'count',
     key,
     correct: count,
     options: makeOptions(count),
   }));
+  // 最後の問題：3つを合わせて「一番多く聞こえた音は？」（どれを選んでも正解）
+  state.quiz.push({
+    type: 'most',
+    keys: state.set.stages.map(([key]) => key),
+  });
   state.screen = 'quiz';
   state.quizIndex = 0;
   state.score = 0;
@@ -233,8 +287,12 @@ function startQuiz() {
 
 function renderQuiz() {
   const q = state.quiz[state.quizIndex];
-  const snd = SOUNDS[q.key];
+  if (q.type === 'most') {
+    renderMostQuestion(q);
+    return;
+  }
 
+  const snd = SOUNDS[q.key];
   app.innerHTML = `
     <div class="screen-quiz">
       <div class="quiz-progress">問題 ${state.quizIndex + 1} / ${state.quiz.length}</div>
@@ -257,6 +315,48 @@ function renderQuiz() {
     btn.addEventListener('click', () => handleAnswer(btn, q.correct));
   });
   document.getElementById('btnNext').addEventListener('click', nextQuestion);
+}
+
+// 最後の問題：どれを選んでも正解。「全体を聞く力」を意識させる。
+function renderMostQuestion(q) {
+  app.innerHTML = `
+    <div class="screen-quiz">
+      <div class="quiz-progress">問題 ${state.quizIndex + 1} / ${state.quiz.length}</div>
+      <div class="question-card">
+        <div class="question-text">3つ ぜんぶ 合わせて<br>一番多く 聞こえたのは どれ？</div>
+        <div class="question-sub">じぶんが そう思ったものでOK</div>
+      </div>
+      <div class="answer-buttons answer-buttons--sounds">
+        ${q.keys.map((key, i) => {
+          const snd = SOUNDS[key];
+          return `
+          <button class="btn-answer btn-answer--sound" data-i="${i}">
+            <span class="btn-label">${snd.name}<small>（${snd.mim}）</small></span>
+            <span class="btn-mark"></span>
+          </button>`;
+        }).join('')}
+      </div>
+      <div class="most-feedback" id="mostFeedback"></div>
+      <button class="btn-next" id="btnNext">次へ</button>
+    </div>
+  `;
+
+  document.querySelectorAll('.btn-answer').forEach(btn => {
+    btn.addEventListener('click', () => handleMost(btn));
+  });
+  document.getElementById('btnNext').addEventListener('click', nextQuestion);
+}
+
+function handleMost(btn) {
+  document.querySelectorAll('.btn-answer').forEach(b => b.disabled = true);
+  btn.classList.add('correct');
+  btn.querySelector('.btn-mark').textContent = '○';
+  const fb = document.getElementById('mostFeedback');
+  if (fb) {
+    fb.textContent = 'どれも正かい！ ぜんぶに 耳を むけられたね◎';
+    fb.classList.add('show');
+  }
+  document.getElementById('btnNext').classList.add('visible');
 }
 
 function handleAnswer(btn, correct) {
@@ -306,9 +406,37 @@ function gemLabel(r) {
 
 function renderReward() {
   setBodyStage(null);
-  const total = state.quiz.length;
+  const total = state.quiz.filter(q => q.type === 'count').length;
   const score = state.score;
   const r = state.reward;
+  const c = gemContent(r);
+
+  // 図鑑の中身（原石の名前の下に、そのまま表示）
+  const dexHtml = c ? `
+      <div class="dex-en">${c.en}</div>
+      <div class="dex-table">
+        ${dexRow('正体', c.type)}
+        ${dexRow('レア度', `<span class="stars">${stars(c.rarity)}</span>`)}
+        ${dexRow('硬度', `<span class="stars">${stars(c.hardness)}</span><span class="mohs">（モース硬度 ${c.mohs}）</span>`)}
+        ${dexRow('主な産地', c.origin)}
+        ${dexRow('特徴と使い道', c.feature)}
+        ${dexRow('石言葉', c.words)}
+        ${dexRow('豆知識', c.trivia)}
+      </div>` : '';
+
+  // クラフトの3択（図鑑の下に、そのまま表示）
+  const craftHtml = c ? `
+      <div class="craft-heading">これで何か作る</div>
+      <div class="craft-options">
+        ${c.crafts.map((cr, i) => `
+          <button class="craft-option" data-i="${i}">
+            <span class="craft-thumb">
+              <img src="${craftImg(r, i)}" alt="${cr.name}" onerror="this.parentNode.classList.add('noimg')">
+            </span>
+            <span class="craft-opt-name">${applyFurigana(cr.name)}</span>
+          </button>
+        `).join('')}
+      </div>` : '';
 
   app.innerHTML = `
     <div class="screen-reward">
@@ -322,19 +450,119 @@ function renderReward() {
         <img class="gem-img" src="${r.img}" alt="${r.name}">
       </div>
       <div class="gem-name">${gemLabel(r)}</div>
-      <div class="reward-message" id="rewardMsg">
-        勉強もおなじ。<br>「注意をむけて」やろう。<br><br>
-        今できたことは、<br>きっと、できる！！
-      </div>
-      <button class="btn-again" id="btnAgain">もう一度</button>
+      ${dexHtml}
+      ${craftHtml}
     </div>
   `;
 
-  // 3秒後にメッセージを表示
-  setTimeout(() => {
-    const msg = document.getElementById('rewardMsg');
-    if (msg) msg.classList.add('show');
-  }, 3000);
+  document.querySelectorAll('.craft-option').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.craftChoice = Number(btn.dataset.i);
+      state.screen = 'craftResult';
+      render();
+    });
+  });
+}
+
+// ========== 図鑑（ずかん）==========
+function dexRow(label, value) {
+  return `
+    <div class="dex-row">
+      <div class="dex-label">${applyFurigana(label)}</div>
+      <div class="dex-value">${applyFurigana(value)}</div>
+    </div>`;
+}
+
+function renderDex() {
+  setBodyStage(null);
+  const r = state.reward;
+  const c = gemContent(r);
+
+  // 図鑑データが無い宝石は、そのままクラフトへ
+  if (!c) {
+    state.screen = 'craft';
+    render();
+    return;
+  }
+
+  app.innerHTML = `
+    <div class="screen-dex">
+      <div class="dex-head">
+        <img class="dex-gem" src="${r.img}" alt="${r.name}">
+        <div class="dex-head-text">
+          <div class="dex-name">${gemLabel(r)}</div>
+          <div class="dex-en">${c.en}</div>
+        </div>
+      </div>
+      <div class="dex-table">
+        ${dexRow('正体', c.type)}
+        ${dexRow('レア度', `<span class="stars">${stars(c.rarity)}</span>`)}
+        ${dexRow('硬度', `<span class="stars">${stars(c.hardness)}</span><span class="mohs">（モース硬度 ${c.mohs}）</span>`)}
+        ${dexRow('主な産地', c.origin)}
+        ${dexRow('特徴と使い道', c.feature)}
+        ${dexRow('石言葉', c.words)}
+        ${dexRow('豆知識', c.trivia)}
+      </div>
+      <button class="btn-start" id="btnToCraft">これで何か作る →</button>
+    </div>
+  `;
+
+  document.getElementById('btnToCraft').addEventListener('click', () => {
+    state.screen = 'craft';
+    render();
+  });
+}
+
+// ========== クラフト（何を作る？）==========
+function renderCraft() {
+  setBodyStage(null);
+  const r = state.reward;
+  const c = gemContent(r);
+
+  app.innerHTML = `
+    <div class="screen-craft">
+      <div class="craft-heading">さあ、何を作る？</div>
+      <div class="craft-sub">${r.name} で作れるもの</div>
+      <div class="craft-options">
+        ${c.crafts.map((cr, i) => `
+          <button class="craft-option" data-i="${i}">
+            <span class="craft-thumb">
+              <img src="${craftImg(r, i)}" alt="${cr.name}" onerror="this.parentNode.classList.add('noimg')">
+            </span>
+            <span class="craft-opt-name">${applyFurigana(cr.name)}</span>
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+
+  document.querySelectorAll('.craft-option').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.craftChoice = Number(btn.dataset.i);
+      state.screen = 'craftResult';
+      render();
+    });
+  });
+}
+
+// ========== クラフト成功 ==========
+function renderCraftResult() {
+  setBodyStage(null);
+  const r = state.reward;
+  const c = gemContent(r);
+  const cr = c.crafts[state.craftChoice];
+
+  app.innerHTML = `
+    <div class="screen-craft-result">
+      <div class="craft-success">クラフト${applyFurigana('成功')}！</div>
+      <div class="craft-result-img">
+        <img src="${craftImg(r, state.craftChoice)}" alt="${cr.name}" onerror="this.parentNode.classList.add('noimg')">
+      </div>
+      <div class="craft-result-name">${applyFurigana(cr.name)}</div>
+      <div class="craft-result-comment">${applyFurigana(cr.comment)}</div>
+      <button class="btn-again" id="btnAgain">もう一度</button>
+    </div>
+  `;
 
   document.getElementById('btnAgain').addEventListener('click', () => {
     state.set = pickRandom(SETS);
